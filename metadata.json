@@ -1,0 +1,6 @@
+{
+  "name": "FileBench",
+  "description": "Universal batch file analyzer, fixer, resizer, and compressor supporting any file format with magic-byte inspection, structural repair, dimension and byte-budget resizing, and multi-format compression.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
