@@ -34,19 +34,16 @@ jobs:
         id: webbuild
         run: |
           bun run build 2>&1 | tee webbuild.log
-          exit 
-${PIPESTATUS[0]}
+          exit ${PIPESTATUS[0]}
 
       - name: Add Capacitor Android
         id: capandroid
         run: |
           bun add @capacitor/core @capacitor/cli @capacitor/android 2>&1 | tee cap.log
           bunx cap add android 2>&1 | tee -a cap.log
-          r=
-${PIPESTATUS[0]}
+          r=${PIPESTATUS[0]}
           bunx cap sync android >> cap.log 2>&1 || r=$?
-          exit 
-$r
+          exit $r
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -60,8 +57,7 @@ $r
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon 2>&1 | tee ../gradle.log
-          exit 
-${PIPESTATUS[0]}
+          exit ${PIPESTATUS[0]}
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -74,36 +70,25 @@ ${PIPESTATUS[0]}
         if: steps.apk.outcome == 'success'
         working-directory: android
         env:
-          GH_TOKEN: 
-${secrets.GITHUB_TOKEN}
+          GH_TOKEN: ${secrets.GITHUB_TOKEN}
         run: |
-          TAG="v0.1.
-${ github.run_number }"
+          TAG="v0.1.${{ github.run_number }}"
           cp app/build/outputs/apk/debug/app-debug.apk FileBench-debug.apk
-          gh release create "
-$TAG" FileBench-debug.apk \
-            --title "FileBench debug APK 
-$TAG" \
-            --notes "Debug APK built from 
-${ github.sha }"
+          gh release create "$TAG" FileBench-debug.apk \
+            --title "FileBench debug APK $TAG" \
+            --notes "Debug APK built from ${{ github.sha }}"
 
       - name: Report diagnostics
         if: always()
         env:
-          GH_TOKEN: 
-${secrets.GITHUB_TOKEN}
+          GH_TOKEN: ${secrets.GITHUB_TOKEN}
         run: |
           {
             echo "## FileBench APK build report"
-            echo "- run: 
-${ github.run_id } (
-${ github.sha })"
-            echo "- webbuild: 
-$${{ steps.webbuild.outcome }}"
-            echo "- capandroid: 
-$${{ steps.capandroid.outcome }}"
-            echo "- apk: 
-$${{ steps.apk.outcome }}"
+            echo "- run: ${{ github.run_id }} (${{ github.sha }})"
+            echo "- webbuild: ${{ steps.webbuild.outcome }}"
+            echo "- capandroid: ${{ steps.capandroid.outcome }}"
+            echo "- apk: ${{ steps.apk.outcome }}"
             echo '### install.log tail'
             echo '~~~'
             tail -n 30 install.log 2>/dev/null || true
@@ -122,11 +107,8 @@ $${{ steps.apk.outcome }}"
             echo '~~~'
           } > report.md
           ISSUE_NUMBER=$(gh issue list --search "APK build diagnostics" --json number --limit 1 -q '.[0].number' || true)
-          if [ -n "
-$ISSUE_NUMBER" ] && [ "
-$ISSUE_NUMBER" != "null" ]; then
-            gh issue comment "
-$ISSUE_NUMBER" --body-file report.md
+          if [ -n "$ISSUE_NUMBER" ] && [ "$ISSUE_NUMBER" != "null" ]; then
+            gh issue comment "$ISSUE_NUMBER" --body-file report.md
           else
             gh issue create --title "APK build diagnostics" --body-file report.md
           fi
