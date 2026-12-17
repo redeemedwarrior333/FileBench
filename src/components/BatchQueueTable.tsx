@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+successfully downloaded text file (SHA: f85ab31028b65bf32bbb115cf6ca9eb66557a450)import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -462,7 +462,7 @@ export const BatchQueueTable: React.FC<BatchQueueTableProps> = ({
                           <button
                             type="button"
                             title="Remove from queue"
-                            onClick={() => onRemoveSingle(item.id)
+                            onClick={() => onRemoveSingle(item.id)}
                             className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
