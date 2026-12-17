@@ -74,9 +74,13 @@ jobs:
         run: |
           TAG="v0.1.${{ github.run_number }}"
           cp app/build/outputs/apk/debug/app-debug.apk FileBench-debug.apk
-          gh release create "$TAG" FileBench-debug.apk \
+          if gh release create "$TAG" FileBench-debug.apk \
             --title "FileBench debug APK $TAG" \
-            --notes "Debug APK built from ${{ github.sha }}"
+            --notes "Debug APK built from ${{ github.sha }}" 2> relerr.log; then
+            echo "Release $TAG published."
+          else
+            echo "::warning::gh release create failed: $(cat relerr.log)"
+          fi
 
       - name: Report diagnostics
         if: always()
@@ -108,7 +112,8 @@ jobs:
           } > report.md
           ISSUE_NUMBER=$(gh issue list --search "APK build diagnostics" --json number --limit 1 -q '.[0].number' || true)
           if [ -n "$ISSUE_NUMBER" ] && [ "$ISSUE_NUMBER" != "null" ]; then
-            gh issue comment "$ISSUE_NUMBER" --body-file report.md
+            gh issue comment "$ISSUE_NUMBER" --body-file report.md 2> gherr.log || echo "::warning::gh issue comment failed: $(cat gherr.log)"
           else
-            gh issue create --title "APK build diagnostics" --body-file report.md
+            gh issue create --title "APK build diagnostics" --body-file report.md 2> gherr.log || echo "::warning::gh issue create failed: $(cat gherr.log)"
           fi
+          cat report.md >> $GITHUB_STEP_SUMMARY
