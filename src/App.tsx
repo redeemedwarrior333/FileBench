@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FolderUp, Plus } from 'lucide-react';
+import { FolderUp, Plus, X } from 'lucide-react';
 import { analyzeFile } from './engine/analyzer';
 import {
   buildBatchZipArchive,
@@ -9,12 +9,33 @@ import {
 } from './engine/pipeline';
 import { BatchQueueTable } from './components/BatchQueueTable';
 import { FileInspectorPanel } from './components/FileInspectorPanel';
+import { ManualFixDialog } from './components/ManualFixDialog';
 import { PipelineSidebar } from './components/PipelineSidebar';
 import { FormatsView, PresetsView } from './components/PresetsAndFormatsView';
 import type { BatchFileItem, PipelineConfig } from './types/filebench';
 import { triggerBlobDownload, triggerBytesDownload } from './utils/format';
 
 type ActiveSection = 'queue' | 'inspector' | 'presets' | 'formats';
+
+// Fallback ID generator: crypto.randomUUID is unavailable on some Android
+// WebViews, which used to crash file ingestion with a TypeError.
+const makeId = (): string => {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    try {
+      return crypto.randomUUID();
+    } catch {
+      // fall through to the manual generator
+    }
+  }
+  return (
+    'fb-' +
+    Date.now().toString(36) +
+    '-' +
+    Math.random().toString(36).slice(2, 10) +
+    '-' +
+    Math.random().toString(36).slice(2, 6)
+  );
+};
 
 export default function App() {
   const [section, setSection] = useState<ActiveSection>('queue');
@@ -24,11 +45,38 @@ export default function App() {
   const [isProcessingBatch, setIsProcessingBatch] = useState(false);
   const [isLoadingSamples, setIsLoadingSamples] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+  const [manualFixId, setManualFixId] = useState<string | null>(null);
+  const [runtimeError, setRuntimeError] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
   const itemsRef = useRef<BatchFileItem[]>([]);
   itemsRef.current = items;
+
+  // Surface any runtime error on-screen. In the Android APK there is no
+  // devtools console, so without this a crash looks like "buttons do nothing".
+  useEffect(() => {
+    const handleError = (message: string) => {
+      setRuntimeError((prev) => prev || message);
+    };
+    const onWindowError = (e: ErrorEvent) => {
+      handleError(e.message || 'Unknown script error');
+    };
+    const onRejection = (e: PromiseRejectionEvent) => {
+      const reason = e.reason;
+      handleError(
+        reason instanceof Error
+          ? reason.message
+          : String(reason === undefined || reason === null ? 'Unhandled promise rejection' : reason)
+      );
+    };
+    window.addEventListener('error', onWindowError);
+    window.addEventListener('unhandledrejection', onRejection);
+    return () => {
+      window.removeEventListener('error', onWindowError);
+      window.removeEventListener('unhandledrejection', onRejection);
+    };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -48,7 +96,7 @@ export default function App() {
         const bytes = new Uint8Array(buffer);
         const originalUrl = URL.createObjectURL(file);
         return {
-          id: crypto.randomUUID(),
+          id: makeId(),
           originalFile: file,
           originalBytes: bytes,
           originalUrl,
@@ -193,11 +241,69 @@ export default function App() {
     }
     setItems([]);
     setSelectedItemId(null);
+    setManualFixId(null);
+  };
+
+  // Manual fix: rename the file (e.g. correct a wrong extension) and/or set
+  // its modified date. The File is rebuilt with the new name/date and the
+  // magic-byte analysis is re-run so extension checks stay accurate.
+  const handleApplyManualFix = async (
+    id: string,
+    opts: { fileName: string; modifiedAt: number | null }
+  ) => {
+    const target = itemsRef.current.find((i) => i.id === id);
+    if (!target) return;
+
+    const renamed = new File([target.originalBytes], opts.fileName, {
+      type: target.originalFile.type,
+      lastModified: opts.modifiedAt === null ? target.originalFile.lastModified : opts.modifiedAt,
+    });
+
+    setItems((prev) =>
+      prev.map((it) => {
+        if (it.id !== id) return it;
+        if (it.output && it.output.blobUrl) URL.revokeObjectURL(it.output.blobUrl);
+        return {
+          ...it,
+          originalFile: renamed,
+          manualModifiedAt: opts.modifiedAt === null ? undefined : opts.modifiedAt,
+          analysis: undefined,
+          output: undefined,
+          status: 'analyzing' as const,
+          errorMessage: undefined,
+        };
+      })
+    );
+    setManualFixId(null);
+
+    try {
+      const analysis = await analyzeFile(renamed, target.originalBytes);
+      setItems((prev) =>
+        prev.map((it) => (it.id === id ? { ...it, analysis, status: 'ready' as const } : it))
+      );
+    } catch (err) {
+      setItems((prev) =>
+        prev.map((it) =>
+          it.id === id
+            ? {
+                ...it,
+                status: 'error' as const,
+                errorMessage: err instanceof Error ? err.message : 'Analysis failed',
+              }
+            : it
+        )
+      );
+    }
   };
 
   const selectedItem = useMemo(
     () => items.find((i) => i.id === selectedItemId) || items[0] || null,
     [items, selectedItemId]
+  );
+
+  const manualFixItem = useMemo(
+    () => items.find((i) => i.id === manualFixId) || null,
+    [items, manualFixId]
   );
 
   const selectedCount = useMemo(() => items.filter((i) => i.selected).length, [items]);
@@ -224,12 +330,34 @@ export default function App() {
       }}
       onDrop={handleDrop}
     >
-      {/* Hidden File & Folder Inputs */}
+      {/* On-screen runtime error reporter (visible in the APK too) */}
+      {runtimeError && (
+        <div className="fixed bottom-3 left-3 right-3 z-50 max-w-3xl mx-auto bg-red-600 text-white text-xs rounded-lg px-4 py-3 shadow-lg flex items-start gap-3">
+          <div className="flex-1 break-words">
+            <span className="font-semibold">Runtime error: </span>
+            {runtimeError}
+          </div>
+          <button
+            type="button"
+            onClick={() => setRuntimeError(null)}
+            className="shrink-0 p-1 hover:bg-red-500 rounded"
+            aria-label="Dismiss error"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Hidden File & Folder Inputs.
+          NOTE: deliberately NOT display:none. Some Android WebViews refuse to
+          open the file picker for inputs hidden with display:none, which made
+          the Add Files button appear dead in the APK. They are moved off-screen
+          with the .fb-offscreen-input class instead. */}
       <input
         ref={fileInputRef}
         type="file"
         multiple
-        className="hidden"
+        className="fb-offscreen-input"
         onChange={(e) => {
           const files = e.target.files ? Array.from(e.target.files) : [];
           void ingestFiles(files);
@@ -241,7 +369,7 @@ export default function App() {
         type="file"
         multiple
         webkitdirectory=""
-        className="hidden"
+        className="fb-offscreen-input"
         onChange={(e) => {
           const files = e.target.files ? Array.from(e.target.files) : [];
           void ingestFiles(files);
@@ -384,6 +512,7 @@ export default function App() {
                     onDownloadAllZip={handleDownloadAllZip}
                     onTriggerFilePicker={() => fileInputRef.current?.click()}
                     onLoadSampleBatch={handleLoadSamples}
+                    onManualFix={(id) => setManualFixId(id)}
                     isLoadingSamples={isLoadingSamples}
                   />
 
@@ -408,6 +537,15 @@ export default function App() {
           </div>
         )}
       </main>
+
+      {/* Manual Fix Dialog (rename / fix date) */}
+      {manualFixItem && (
+        <ManualFixDialog
+          item={manualFixItem}
+          onApply={handleApplyManualFix}
+          onClose={() => setManualFixId(null)}
+        />
+      )}
     </div>
   );
 }

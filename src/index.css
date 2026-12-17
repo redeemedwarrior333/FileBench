@@ -14,3 +14,27 @@
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
+
+/* Off-screen (NOT display:none) hiding for the file/folder inputs.
+   Some Android WebViews refuse to open the picker for display:none inputs. */
+.fb-offscreen-input {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+}
+
+/* Avoid double-tap zoom delays and scroll-stealing on touch WebViews so
+   taps register immediately. */
+button,
+[role="button"],
+a,
+label,
+input,
+select,
+textarea {
+  touch-action: manipulation;
+}

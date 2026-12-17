@@ -162,4 +162,6 @@ export interface BatchFileItem {
   status: BatchStatus;
   errorMessage?: string;
   selected: boolean;
+  /** Manually chosen modified date (epoch ms) applied on ZIP export. */
+  manualModifiedAt?: number;
 }

@@ -130,7 +130,7 @@ export function buildBatchZipArchive(
   items: BatchFileItem[],
   level = 6
 ): { blob: Blob; fileName: string; fileCount: number } {
-  const entries: Record<string, Uint8Array> = {};
+  const entries: Record<string, [Uint8Array, { mtime: Date }]> = {};
   const usedNames = new Set<string>();
 
   const uniqueName = (raw: string) => {
@@ -146,14 +146,15 @@ export function buildBatchZipArchive(
   };
 
   for (const item of items) {
+    const mtime = new Date(item.manualModifiedAt ?? item.originalFile.lastModified);
     if (item.output?.splitParts && item.output.splitParts.length > 0) {
       for (const part of item.output.splitParts) {
-        entries[uniqueName(part.name)] = part.bytes;
+        entries[uniqueName(part.name)] = [part.bytes, { mtime }];
       }
     } else if (item.output) {
-      entries[uniqueName(item.output.fileName)] = item.output.bytes;
+      entries[uniqueName(item.output.fileName)] = [item.output.bytes, { mtime }];
     } else {
-      entries[uniqueName(item.originalFile.name)] = item.originalBytes;
+      entries[uniqueName(item.originalFile.name)] = [item.originalBytes, { mtime }];
     }
   }
 
@@ -169,7 +170,9 @@ export function buildBatchZipArchive(
     | 8
     | 9;
 
-  const zipped = zipSync(entries, { level: zipLevel });
+  const zipped = zipSync(entries as unknown as Record<string, Uint8Array>, {
+    level: zipLevel,
+  });
   const copy = new Uint8Array(zipped.byteLength);
   copy.set(zipped);
 

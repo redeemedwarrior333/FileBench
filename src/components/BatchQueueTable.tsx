@@ -5,6 +5,7 @@ import {
   Download,
   FileUp,
   FolderArchive,
+  Pencil,
   Play,
   Search,
   Sparkles,
@@ -27,6 +28,7 @@ interface BatchQueueTableProps {
   onDownloadAllZip: () => void;
   onTriggerFilePicker: () => void;
   onLoadSampleBatch: () => void;
+  onManualFix: (id: string) => void;
   isLoadingSamples: boolean;
 }
 
@@ -45,6 +47,7 @@ export const BatchQueueTable: React.FC<BatchQueueTableProps> = ({
   onDownloadAllZip,
   onTriggerFilePicker,
   onLoadSampleBatch,
+  onManualFix,
   isLoadingSamples,
 }) => {
   const [search, setSearch] = useState('');
@@ -450,8 +453,16 @@ export const BatchQueueTable: React.FC<BatchQueueTableProps> = ({
                           )}
                           <button
                             type="button"
+                            title="Manual fix: rename / set date"
+                            onClick={() => onManualFix(item.id)}
+                            className="p-1.5 text-slate-500 hover:text-amber-600 hover:bg-amber-50 rounded transition-colors"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
                             title="Remove from queue"
-                            onClick={() => onRemoveSingle(item.id)}
+                            onClick={() => onRemoveSingle(item.id)
                             className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
